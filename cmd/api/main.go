@@ -9,6 +9,8 @@ import (
 	"ecommerce-api/internal/config"
 	"ecommerce-api/internal/database"
 	"ecommerce-api/internal/handler"
+	"ecommerce-api/internal/repository"
+	"ecommerce-api/internal/service"
 )
 
 func main() {
@@ -24,7 +26,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	router := handler.Routes(db)
+	userRepo := repository.NewUserRepository(db)
+	authService := service.NewAuthService(userRepo, cfg.JWTSecret)
+	authHandler := handler.NewAuthHandler(authService, userRepo)
+
+	router := handler.Routes(authHandler, cfg.JWTSecret)
 
 	log.Printf("server listening on :%s", cfg.Port)
 	log.Fatal(http.ListenAndServe(":"+cfg.Port, router))

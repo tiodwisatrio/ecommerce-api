@@ -85,3 +85,25 @@ func (r *UserRepository) GetByID(ctx context.Context, id int64) (*model.User, er
 
 	return user, nil
 }
+
+func (r *UserRepository) UpdateName(ctx context.Context, id int64, name string) (*model.User, error) {
+	query := `
+		UPDATE users
+		SET name = $1, updated_at = now()
+		WHERE id = $2
+		RETURNING id, email, password_hash, name, role, created_at, updated_at
+	`
+
+	user := &model.User{}
+	err := r.db.QueryRowContext(ctx, query, name, id).Scan(
+		&user.ID, &user.Email, &user.PasswordHash, &user.Name, &user.Role, &user.CreatedAt, &user.UpdatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUserNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("update nama user id %d: %w", id, err)
+	}
+
+	return user, nil
+}
