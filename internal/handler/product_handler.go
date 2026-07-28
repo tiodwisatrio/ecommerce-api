@@ -19,6 +19,45 @@ func NewProductHandler(productService *service.ProductService) *ProductHandler {
 	return &ProductHandler{productService: productService}
 }
 
+func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+
+	page, _ := strconv.Atoi(query.Get("page"))   // default & clamp ditangani di service
+	limit, _ := strconv.Atoi(query.Get("limit")) // strconv.Atoi return 0 kalau string kosong/invalid -- sengaja dibiarkan, service anggap < 1 sebagai "pakai default"
+
+	var categoryID *int64
+	if categoryParam := query.Get("category"); categoryParam != "" {
+		id, err := strconv.ParseInt(categoryParam, 10, 64)
+		if err != nil {
+			Error(w, http.StatusBadRequest, "INVALID_CATEGORY", "category harus berupa id angka")
+			return
+		}
+		categoryID = &id
+	}
+
+	params := service.ProductListParams{
+		Page:       page,
+		Limit:      limit,
+		Search:     query.Get("search"),
+		CategoryID: categoryID,
+		Sort:       query.Get("sort"),
+	}
+
+	result, err := h.productService.List(r.Context(), params)
+	if err != nil {
+		Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
+		return
+	}
+
+	meta := map[string]int{
+		"page":  result.Page,
+		"limit": result.Limit,
+		"total": result.Total,
+	}
+
+	JSON(w, http.StatusOK, result.Products, meta)
+}
+
 func (h *ProductHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var req model.ProductRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

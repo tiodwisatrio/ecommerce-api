@@ -52,6 +52,12 @@ func (s *ProductService) GetByID(ctx context.Context, id int64) (*model.ProductR
 	if err != nil {
 		return nil, err
 	}
+	if !product.IsActive {
+		// produk nonaktif disamakan dengan "tidak ditemukan" untuk publik --
+		// tidak ada endpoint admin terpisah untuk lihat detail produk nonaktif di PRD,
+		// jadi admin kelola produk nonaktif lewat PUT/DELETE by id langsung tanpa perlu GET dulu.
+		return nil, repository.ErrProductNotFound
+	}
 
 	variants, err := s.productRepo.GetVariantsByProductID(ctx, id)
 	if err != nil {
@@ -100,6 +106,61 @@ func (s *ProductService) Update(ctx context.Context, id int64, req model.Product
 
 func (s *ProductService) Delete(ctx context.Context, id int64) error {
 	return s.productRepo.Delete(ctx, id)
+}
+
+type ProductListParams struct {
+	Page       int
+	Limit      int
+	Search     string
+	CategoryID *int64
+	Sort       string
+}
+
+type ProductListResult struct {
+	Products []model.ProductResponse
+	Page     int
+	Limit    int
+	Total    int
+}
+
+func (s *ProductService) List(ctx context.Context, params ProductListParams) (*ProductListResult, error) {
+	page := params.Page
+	if page < 1 {
+		page = 1
+	}
+
+	limit := params.Limit
+	if limit < 1 {
+		limit = 10
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	filter := repository.ProductListFilter{
+		Search:     params.Search,
+		CategoryID: params.CategoryID,
+		Sort:       params.Sort,
+		Limit:      limit,
+		Offset:     (page - 1) * limit,
+	}
+
+	products, total, err := s.productRepo.List(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+
+	responses := make([]model.ProductResponse, 0, len(products))
+	for _, product := range products {
+		responses = append(responses, toProductResponse(&product))
+	}
+
+	return &ProductListResult{
+		Products: responses,
+		Page:     page,
+		Limit:    limit,
+		Total:    total,
+	}, nil
 }
 
 func validateProductRequest(req model.ProductRequest) error {

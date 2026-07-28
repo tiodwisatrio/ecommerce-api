@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -110,6 +111,79 @@ func (r *ProductRepository) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
+type ProductListFilter struct {
+	Search     string
+	CategoryID *int64
+	Sort       string
+	Limit      int
+	Offset     int
+}
+
+func (r *ProductRepository) List(ctx context.Context, filter ProductListFilter) ([]model.Product, int, error) {
+	conditions := []string{"is_active = true"}
+	args := []interface{}{}
+	argIndex := 0
+
+	if filter.Search != "" {
+		argIndex++
+		conditions = append(conditions, fmt.Sprintf("name ILIKE $%d", argIndex))
+		args = append(args, "%"+filter.Search+"%")
+	}
+	if filter.CategoryID != nil {
+		argIndex++
+		conditions = append(conditions, fmt.Sprintf("category_id = $%d", argIndex))
+		args = append(args, *filter.CategoryID)
+	}
+
+	whereClause := strings.Join(conditions, " AND ")
+
+	orderBy := "created_at DESC" // default: "newest"
+	switch filter.Sort {
+	case "price_asc":
+		orderBy = "price ASC"
+	case "price_desc":
+		orderBy = "price DESC"
+	}
+
+	countQuery := "SELECT COUNT(*) FROM products WHERE " + whereClause
+	var total int
+	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("hitung total produk: %w", err)
+	}
+
+	limitArgIndex := argIndex + 1
+	offsetArgIndex := argIndex + 2
+	listQuery := fmt.Sprintf(
+		`SELECT id, category_id, name, slug, description, price, discount_percent, image_url, is_active, created_at, updated_at
+		 FROM products
+		 WHERE %s
+		 ORDER BY %s
+		 LIMIT $%d OFFSET $%d`,
+		whereClause, orderBy, limitArgIndex, offsetArgIndex,
+	)
+	listArgs := append(args, filter.Limit, filter.Offset)
+
+	rows, err := r.db.QueryContext(ctx, listQuery, listArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("ambil daftar produk: %w", err)
+	}
+	defer rows.Close()
+
+	products := []model.Product{}
+	for rows.Next() {
+		product, err := scanProduct(rows)
+		if err != nil {
+			return nil, 0, fmt.Errorf("scan produk: %w", err)
+		}
+		products = append(products, *product)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterasi daftar produk: %w", err)
+	}
+
+	return products, total, nil
+}
+
 func (r *ProductRepository) GetVariantsByProductID(ctx context.Context, productID int64) ([]model.ProductVariant, error) {
 	query := `
 		SELECT id, product_id, size, color_name, color_hex, stock
@@ -168,10 +242,16 @@ func (r *ProductRepository) GetImagesByProductID(ctx context.Context, productID 
 	return images, nil
 }
 
+// rowScanner disamakan dengan method Scan yang dipunyai *sql.Row (baris tunggal)
+// maupun *sql.Rows (dalam loop) -- supaya scanProduct bisa dipakai untuk keduanya.
+type rowScanner interface {
+	Scan(dest ...interface{}) error
+}
+
 // scanProduct menangani category_id, description, dan image_url yang nullable di DB
 // (beda dari users/categories yang semua kolomnya NOT NULL) lewat sql.NullInt64/sql.NullString,
 // baru dikonversi ke tipe polos di model.Product (NULL description/image_url dianggap sama dengan string kosong).
-func scanProduct(row *sql.Row) (*model.Product, error) {
+func scanProduct(row rowScanner) (*model.Product, error) {
 	var product model.Product
 	var categoryID sql.NullInt64
 	var description sql.NullString

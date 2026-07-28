@@ -21,6 +21,7 @@ func Routes(authHandler *AuthHandler, categoryHandler *CategoryHandler, productH
 	mux.Handle("PUT /api/v1/categories/{id}", middleware.Auth(jwtSecret)(middleware.RequireAdmin(http.HandlerFunc(categoryHandler.Update))))
 	mux.Handle("DELETE /api/v1/categories/{id}", middleware.Auth(jwtSecret)(middleware.RequireAdmin(http.HandlerFunc(categoryHandler.Delete))))
 
+	mux.HandleFunc("GET /api/v1/products", productHandler.List)
 	mux.HandleFunc("GET /api/v1/products/{id}", productHandler.GetByID)
 	mux.Handle("POST /api/v1/products", middleware.Auth(jwtSecret)(middleware.RequireAdmin(http.HandlerFunc(productHandler.Create))))
 	mux.Handle("PUT /api/v1/products/{id}", middleware.Auth(jwtSecret)(middleware.RequireAdmin(http.HandlerFunc(productHandler.Update))))
