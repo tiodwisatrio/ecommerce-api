@@ -34,7 +34,11 @@ func main() {
 	categoryService := service.NewCategoryService(categoryRepo)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
 
-	router := handler.Routes(authHandler, categoryHandler, cfg.JWTSecret)
+	productRepo := repository.NewProductRepository(db)
+	productService := service.NewProductService(productRepo)
+	productHandler := handler.NewProductHandler(productService)
+
+	router := handler.Routes(authHandler, categoryHandler, productHandler, cfg.JWTSecret)
 
 	log.Printf("server listening on :%s", cfg.Port)
 	log.Fatal(http.ListenAndServe(":"+cfg.Port, router))

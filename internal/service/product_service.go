@@ -1,0 +1,159 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"ecommerce-api/internal/model"
+	"ecommerce-api/internal/repository"
+)
+
+var ErrProductNameTaken = errors.New("produk dengan nama serupa sudah ada")
+
+type ProductService struct {
+	productRepo *repository.ProductRepository
+}
+
+func NewProductService(productRepo *repository.ProductRepository) *ProductService {
+	return &ProductService{productRepo: productRepo}
+}
+
+func (s *ProductService) Create(ctx context.Context, req model.ProductRequest) (*model.ProductResponse, error) {
+	if err := validateProductRequest(req); err != nil {
+		return nil, err
+	}
+
+	product := &model.Product{
+		CategoryID:      req.CategoryID,
+		Name:            req.Name,
+		Slug:            generateSlug(req.Name),
+		Description:     req.Description,
+		Price:           req.Price,
+		DiscountPercent: req.DiscountPercent,
+		ImageURL:        req.ImageURL,
+		IsActive:        req.IsActive,
+	}
+
+	createdProduct, err := s.productRepo.Create(ctx, product)
+	if err != nil {
+		if errors.Is(err, repository.ErrProductSlugExists) {
+			return nil, ErrProductNameTaken
+		}
+		return nil, err
+	}
+
+	response := toProductResponse(createdProduct)
+	return &response, nil
+}
+
+func (s *ProductService) GetByID(ctx context.Context, id int64) (*model.ProductResponse, error) {
+	product, err := s.productRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	variants, err := s.productRepo.GetVariantsByProductID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	images, err := s.productRepo.GetImagesByProductID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	response := toProductResponse(product)
+	response.Variants = toVariantResponses(variants)
+	response.Images = toImageResponses(images)
+
+	return &response, nil
+}
+
+func (s *ProductService) Update(ctx context.Context, id int64, req model.ProductRequest) (*model.ProductResponse, error) {
+	if err := validateProductRequest(req); err != nil {
+		return nil, err
+	}
+
+	product := &model.Product{
+		CategoryID:      req.CategoryID,
+		Name:            req.Name,
+		Slug:            generateSlug(req.Name),
+		Description:     req.Description,
+		Price:           req.Price,
+		DiscountPercent: req.DiscountPercent,
+		ImageURL:        req.ImageURL,
+		IsActive:        req.IsActive,
+	}
+
+	updatedProduct, err := s.productRepo.Update(ctx, id, product)
+	if err != nil {
+		if errors.Is(err, repository.ErrProductSlugExists) {
+			return nil, ErrProductNameTaken
+		}
+		return nil, err
+	}
+
+	response := toProductResponse(updatedProduct)
+	return &response, nil
+}
+
+func (s *ProductService) Delete(ctx context.Context, id int64) error {
+	return s.productRepo.Delete(ctx, id)
+}
+
+func validateProductRequest(req model.ProductRequest) error {
+	if req.Name == "" {
+		return fmt.Errorf("%w: nama produk wajib diisi", ErrValidation)
+	}
+	if req.Price <= 0 {
+		return fmt.Errorf("%w: harga produk harus lebih dari 0", ErrValidation)
+	}
+	if req.DiscountPercent < 0 || req.DiscountPercent > 90 {
+		return fmt.Errorf("%w: discount_percent harus di antara 0-90", ErrValidation)
+	}
+	return nil
+}
+
+func toProductResponse(product *model.Product) model.ProductResponse {
+	finalPrice := product.Price - (product.Price * int64(product.DiscountPercent) / 100)
+
+	return model.ProductResponse{
+		ID:              product.ID,
+		CategoryID:      product.CategoryID,
+		Name:            product.Name,
+		Slug:            product.Slug,
+		Description:     product.Description,
+		Price:           product.Price,
+		DiscountPercent: product.DiscountPercent,
+		FinalPrice:      finalPrice,
+		ImageURL:        product.ImageURL,
+		IsActive:        product.IsActive,
+	}
+}
+
+func toVariantResponses(variants []model.ProductVariant) []model.VariantResponse {
+	responses := make([]model.VariantResponse, 0, len(variants))
+	for _, variant := range variants {
+		responses = append(responses, model.VariantResponse{
+			ID:        variant.ID,
+			Size:      variant.Size,
+			ColorName: variant.ColorName,
+			ColorHex:  variant.ColorHex,
+			Stock:     variant.Stock,
+		})
+	}
+	return responses
+}
+
+func toImageResponses(images []model.ProductImage) []model.ImageResponse {
+	responses := make([]model.ImageResponse, 0, len(images))
+	for _, image := range images {
+		responses = append(responses, model.ImageResponse{
+			ID:        image.ID,
+			URL:       image.URL,
+			SortOrder: image.SortOrder,
+		})
+	}
+	return responses
+}
