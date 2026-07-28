@@ -30,7 +30,11 @@ func main() {
 	authService := service.NewAuthService(userRepo, cfg.JWTSecret)
 	authHandler := handler.NewAuthHandler(authService, userRepo)
 
-	router := handler.Routes(authHandler, cfg.JWTSecret)
+	categoryRepo := repository.NewCategoryRepository(db)
+	categoryService := service.NewCategoryService(categoryRepo)
+	categoryHandler := handler.NewCategoryHandler(categoryService)
+
+	router := handler.Routes(authHandler, categoryHandler, cfg.JWTSecret)
 
 	log.Printf("server listening on :%s", cfg.Port)
 	log.Fatal(http.ListenAndServe(":"+cfg.Port, router))

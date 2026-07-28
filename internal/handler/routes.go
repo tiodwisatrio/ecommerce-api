@@ -6,7 +6,7 @@ import (
 	"ecommerce-api/internal/middleware"
 )
 
-func Routes(authHandler *AuthHandler, jwtSecret string) *http.ServeMux {
+func Routes(authHandler *AuthHandler, categoryHandler *CategoryHandler, jwtSecret string) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/v1/health", healthHandler)
@@ -15,6 +15,11 @@ func Routes(authHandler *AuthHandler, jwtSecret string) *http.ServeMux {
 	mux.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
 	mux.Handle("GET /api/v1/auth/me", middleware.Auth(jwtSecret)(http.HandlerFunc(authHandler.Me)))
 	mux.Handle("PUT /api/v1/auth/me", middleware.Auth(jwtSecret)(http.HandlerFunc(authHandler.UpdateMe)))
+
+	mux.HandleFunc("GET /api/v1/categories", categoryHandler.List)
+	mux.Handle("POST /api/v1/categories", middleware.Auth(jwtSecret)(middleware.RequireAdmin(http.HandlerFunc(categoryHandler.Create))))
+	mux.Handle("PUT /api/v1/categories/{id}", middleware.Auth(jwtSecret)(middleware.RequireAdmin(http.HandlerFunc(categoryHandler.Update))))
+	mux.Handle("DELETE /api/v1/categories/{id}", middleware.Auth(jwtSecret)(middleware.RequireAdmin(http.HandlerFunc(categoryHandler.Delete))))
 
 	return mux
 }
