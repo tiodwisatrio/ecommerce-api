@@ -175,6 +175,40 @@ func (s *ProductService) DeleteVariant(ctx context.Context, productID int64, var
 	return s.productRepo.DeleteVariant(ctx, productID, variantID)
 }
 
+func (s *ProductService) CreateImage(ctx context.Context, productID int64, req model.ImageRequest) (*model.ImageResponse, error) {
+	if req.URL == "" {
+		return nil, fmt.Errorf("%w: url wajib diisi", ErrValidation)
+	}
+
+	image := &model.ProductImage{
+		ProductID: productID,
+		URL:       req.URL,
+		SortOrder: req.SortOrder,
+	}
+
+	createdImage, err := s.productRepo.CreateImage(ctx, image)
+	if err != nil {
+		return nil, err
+	}
+
+	response := toImageResponses([]model.ProductImage{*createdImage})[0]
+	return &response, nil
+}
+
+func (s *ProductService) UpdateImageOrder(ctx context.Context, productID int64, imageID int64, req model.ImageReorderRequest) (*model.ImageResponse, error) {
+	updatedImage, err := s.productRepo.UpdateImageSortOrder(ctx, productID, imageID, req.SortOrder)
+	if err != nil {
+		return nil, err
+	}
+
+	response := toImageResponses([]model.ProductImage{*updatedImage})[0]
+	return &response, nil
+}
+
+func (s *ProductService) DeleteImage(ctx context.Context, productID int64, imageID int64) error {
+	return s.productRepo.DeleteImage(ctx, productID, imageID)
+}
+
 type ProductListParams struct {
 	Page       int
 	Limit      int

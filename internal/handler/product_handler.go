@@ -269,3 +269,92 @@ func (h *ProductHandler) DeleteVariant(w http.ResponseWriter, r *http.Request) {
 
 	JSON(w, http.StatusOK, map[string]string{"message": "varian berhasil dihapus"}, nil)
 }
+
+func (h *ProductHandler) CreateImage(w http.ResponseWriter, r *http.Request) {
+	productID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id produk tidak valid")
+		return
+	}
+
+	var req model.ImageRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_BODY", "body request tidak valid")
+		return
+	}
+
+	image, err := h.productService.CreateImage(r.Context(), productID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrValidation):
+			Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		case errors.Is(err, repository.ErrProductNotFound):
+			Error(w, http.StatusNotFound, "PRODUCT_NOT_FOUND", "produk tidak ditemukan")
+		default:
+			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
+		}
+		return
+	}
+
+	JSON(w, http.StatusCreated, image, nil)
+}
+
+func (h *ProductHandler) UpdateImage(w http.ResponseWriter, r *http.Request) {
+	productID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id produk tidak valid")
+		return
+	}
+
+	imageID, err := strconv.ParseInt(r.PathValue("imageId"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id gambar tidak valid")
+		return
+	}
+
+	var req model.ImageReorderRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_BODY", "body request tidak valid")
+		return
+	}
+
+	image, err := h.productService.UpdateImageOrder(r.Context(), productID, imageID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, repository.ErrImageNotFound):
+			Error(w, http.StatusNotFound, "IMAGE_NOT_FOUND", "gambar tidak ditemukan")
+		default:
+			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
+		}
+		return
+	}
+
+	JSON(w, http.StatusOK, image, nil)
+}
+
+func (h *ProductHandler) DeleteImage(w http.ResponseWriter, r *http.Request) {
+	productID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id produk tidak valid")
+		return
+	}
+
+	imageID, err := strconv.ParseInt(r.PathValue("imageId"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id gambar tidak valid")
+		return
+	}
+
+	err = h.productService.DeleteImage(r.Context(), productID, imageID)
+	if err != nil {
+		switch {
+		case errors.Is(err, repository.ErrImageNotFound):
+			Error(w, http.StatusNotFound, "IMAGE_NOT_FOUND", "gambar tidak ditemukan")
+		default:
+			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
+		}
+		return
+	}
+
+	JSON(w, http.StatusOK, map[string]string{"message": "gambar berhasil dihapus"}, nil)
+}

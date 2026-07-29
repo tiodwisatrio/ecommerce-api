@@ -17,6 +17,7 @@ var (
 	ErrProductNotFound   = errors.New("produk tidak ditemukan")
 	ErrVariantDuplicate  = errors.New("kombinasi ukuran dan warna sudah ada untuk produk ini")
 	ErrVariantNotFound   = errors.New("varian tidak ditemukan")
+	ErrImageNotFound     = errors.New("gambar tidak ditemukan")
 )
 
 type ProductRepository struct {
@@ -316,6 +317,66 @@ func (r *ProductRepository) GetImagesByProductID(ctx context.Context, productID 
 	}
 
 	return images, nil
+}
+
+func (r *ProductRepository) CreateImage(ctx context.Context, image *model.ProductImage) (*model.ProductImage, error) {
+	query := `
+		INSERT INTO product_images (product_id, url, sort_order)
+		VALUES ($1, $2, $3)
+		RETURNING id
+	`
+
+	err := r.db.QueryRowContext(ctx, query, image.ProductID, image.URL, image.SortOrder).Scan(&image.ID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return nil, ErrProductNotFound
+		}
+		return nil, fmt.Errorf("simpan gambar produk id %d: %w", image.ProductID, err)
+	}
+
+	return image, nil
+}
+
+func (r *ProductRepository) UpdateImageSortOrder(ctx context.Context, productID int64, imageID int64, sortOrder int) (*model.ProductImage, error) {
+	query := `
+		UPDATE product_images
+		SET sort_order = $1
+		WHERE id = $2 AND product_id = $3
+		RETURNING id, product_id, url, sort_order
+	`
+
+	var updatedImage model.ProductImage
+	err := r.db.QueryRowContext(ctx, query, sortOrder, imageID, productID).Scan(
+		&updatedImage.ID, &updatedImage.ProductID, &updatedImage.URL, &updatedImage.SortOrder,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrImageNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("update urutan gambar id %d: %w", imageID, err)
+	}
+
+	return &updatedImage, nil
+}
+
+func (r *ProductRepository) DeleteImage(ctx context.Context, productID int64, imageID int64) error {
+	query := `DELETE FROM product_images WHERE id = $1 AND product_id = $2`
+
+	result, err := r.db.ExecContext(ctx, query, imageID, productID)
+	if err != nil {
+		return fmt.Errorf("hapus gambar id %d: %w", imageID, err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("cek hasil hapus gambar id %d: %w", imageID, err)
+	}
+	if rowsAffected == 0 {
+		return ErrImageNotFound
+	}
+
+	return nil
 }
 
 // rowScanner disamakan dengan method Scan yang dipunyai *sql.Row (baris tunggal)

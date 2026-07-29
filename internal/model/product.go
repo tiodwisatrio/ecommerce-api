@@ -57,6 +57,15 @@ type VariantResponse struct {
 	Stock     int    `json:"stock"`
 }
 
+type ImageRequest struct {
+	URL       string `json:"url"`
+	SortOrder int    `json:"sort_order"`
+}
+
+type ImageReorderRequest struct {
+	SortOrder int `json:"sort_order"`
+}
+
 type ImageResponse struct {
 	ID        int64  `json:"id"`
 	URL       string `json:"url"`
