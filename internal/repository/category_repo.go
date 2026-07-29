@@ -14,6 +14,7 @@ import (
 var (
 	ErrCategorySlugExists = errors.New("kategori dengan nama serupa sudah ada")
 	ErrCategoryNotFound   = errors.New("kategori tidak ditemukan")
+	ErrCategoryReferenced = errors.New("kategori masih dipakai oleh produk lain")
 )
 
 type CategoryRepository struct {
@@ -114,6 +115,10 @@ func (r *CategoryRepository) Delete(ctx context.Context, id int64) error {
 
 	result, err := r.db.ExecContext(ctx, query, id)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return ErrCategoryReferenced
+		}
 		return fmt.Errorf("hapus kategori id %d: %w", id, err)
 	}
 

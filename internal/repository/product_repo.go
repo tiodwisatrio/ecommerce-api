@@ -18,6 +18,8 @@ var (
 	ErrVariantDuplicate  = errors.New("kombinasi ukuran dan warna sudah ada untuk produk ini")
 	ErrVariantNotFound   = errors.New("varian tidak ditemukan")
 	ErrImageNotFound     = errors.New("gambar tidak ditemukan")
+	ErrProductReferenced = errors.New("produk masih ada di keranjang pelanggan")
+	ErrVariantReferenced = errors.New("varian masih ada di keranjang pelanggan")
 )
 
 type ProductRepository struct {
@@ -100,6 +102,10 @@ func (r *ProductRepository) Delete(ctx context.Context, id int64) error {
 
 	result, err := r.db.ExecContext(ctx, query, id)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return ErrProductReferenced
+		}
 		return fmt.Errorf("hapus produk id %d: %w", id, err)
 	}
 
@@ -276,6 +282,10 @@ func (r *ProductRepository) DeleteVariant(ctx context.Context, productID int64, 
 
 	result, err := r.db.ExecContext(ctx, query, variantID, productID)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return ErrVariantReferenced
+		}
 		return fmt.Errorf("hapus varian id %d: %w", variantID, err)
 	}
 

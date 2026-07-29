@@ -100,6 +100,8 @@ func (h *CategoryHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, repository.ErrCategoryNotFound):
 			Error(w, http.StatusNotFound, "CATEGORY_NOT_FOUND", "kategori tidak ditemukan")
+		case errors.Is(err, repository.ErrCategoryReferenced):
+			Error(w, http.StatusConflict, "CATEGORY_REFERENCED", err.Error())
 		default:
 			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
 		}

@@ -145,6 +145,8 @@ func (h *ProductHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, repository.ErrProductNotFound):
 			Error(w, http.StatusNotFound, "PRODUCT_NOT_FOUND", "produk tidak ditemukan")
+		case errors.Is(err, repository.ErrProductReferenced):
+			Error(w, http.StatusConflict, "PRODUCT_REFERENCED", err.Error())
 		default:
 			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
 		}
@@ -261,6 +263,8 @@ func (h *ProductHandler) DeleteVariant(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, repository.ErrVariantNotFound):
 			Error(w, http.StatusNotFound, "VARIANT_NOT_FOUND", "varian tidak ditemukan")
+		case errors.Is(err, repository.ErrVariantReferenced):
+			Error(w, http.StatusConflict, "VARIANT_REFERENCED", err.Error())
 		default:
 			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
 		}
