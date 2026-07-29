@@ -15,6 +15,8 @@ import (
 var (
 	ErrProductSlugExists = errors.New("produk dengan nama serupa sudah ada")
 	ErrProductNotFound   = errors.New("produk tidak ditemukan")
+	ErrVariantDuplicate  = errors.New("kombinasi ukuran dan warna sudah ada untuk produk ini")
+	ErrVariantNotFound   = errors.New("varian tidak ditemukan")
 )
 
 type ProductRepository struct {
@@ -211,6 +213,80 @@ func (r *ProductRepository) GetVariantsByProductID(ctx context.Context, productI
 	}
 
 	return variants, nil
+}
+
+func (r *ProductRepository) CreateVariant(ctx context.Context, variant *model.ProductVariant) (*model.ProductVariant, error) {
+	query := `
+		INSERT INTO product_variants (product_id, size, color_name, color_hex, stock)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id
+	`
+
+	err := r.db.QueryRowContext(ctx, query,
+		variant.ProductID, variant.Size, variant.ColorName, variant.ColorHex, variant.Stock,
+	).Scan(&variant.ID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			switch pgErr.Code {
+			case "23505":
+				return nil, ErrVariantDuplicate
+			case "23503":
+				return nil, ErrProductNotFound
+			}
+		}
+		return nil, fmt.Errorf("simpan varian produk id %d: %w", variant.ProductID, err)
+	}
+
+	return variant, nil
+}
+
+func (r *ProductRepository) UpdateVariant(ctx context.Context, productID int64, variantID int64, variant *model.ProductVariant) (*model.ProductVariant, error) {
+	query := `
+		UPDATE product_variants
+		SET size = $1, color_name = $2, color_hex = $3, stock = $4, updated_at = now()
+		WHERE id = $5 AND product_id = $6
+		RETURNING id, product_id, size, color_name, color_hex, stock
+	`
+
+	var updatedVariant model.ProductVariant
+	err := r.db.QueryRowContext(ctx, query,
+		variant.Size, variant.ColorName, variant.ColorHex, variant.Stock, variantID, productID,
+	).Scan(
+		&updatedVariant.ID, &updatedVariant.ProductID, &updatedVariant.Size,
+		&updatedVariant.ColorName, &updatedVariant.ColorHex, &updatedVariant.Stock,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrVariantNotFound
+	}
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrVariantDuplicate
+		}
+		return nil, fmt.Errorf("update varian id %d: %w", variantID, err)
+	}
+
+	return &updatedVariant, nil
+}
+
+func (r *ProductRepository) DeleteVariant(ctx context.Context, productID int64, variantID int64) error {
+	query := `DELETE FROM product_variants WHERE id = $1 AND product_id = $2`
+
+	result, err := r.db.ExecContext(ctx, query, variantID, productID)
+	if err != nil {
+		return fmt.Errorf("hapus varian id %d: %w", variantID, err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("cek hasil hapus varian id %d: %w", variantID, err)
+	}
+	if rowsAffected == 0 {
+		return ErrVariantNotFound
+	}
+
+	return nil
 }
 
 func (r *ProductRepository) GetImagesByProductID(ctx context.Context, productID int64) ([]model.ProductImage, error) {

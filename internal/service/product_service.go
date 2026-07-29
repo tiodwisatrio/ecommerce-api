@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"ecommerce-api/internal/model"
 	"ecommerce-api/internal/repository"
 )
 
 var ErrProductNameTaken = errors.New("produk dengan nama serupa sudah ada")
+
+var colorHexPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 
 type ProductService struct {
 	productRepo *repository.ProductRepository
@@ -108,6 +111,70 @@ func (s *ProductService) Delete(ctx context.Context, id int64) error {
 	return s.productRepo.Delete(ctx, id)
 }
 
+func (s *ProductService) ListVariants(ctx context.Context, productID int64) ([]model.VariantResponse, error) {
+	product, err := s.productRepo.GetByID(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	if !product.IsActive {
+		return nil, repository.ErrProductNotFound
+	}
+
+	variants, err := s.productRepo.GetVariantsByProductID(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+
+	return toVariantResponses(variants), nil
+}
+
+func (s *ProductService) CreateVariant(ctx context.Context, productID int64, req model.VariantRequest) (*model.VariantResponse, error) {
+	if err := validateVariantRequest(req); err != nil {
+		return nil, err
+	}
+
+	variant := &model.ProductVariant{
+		ProductID: productID,
+		Size:      req.Size,
+		ColorName: req.ColorName,
+		ColorHex:  req.ColorHex,
+		Stock:     req.Stock,
+	}
+
+	createdVariant, err := s.productRepo.CreateVariant(ctx, variant)
+	if err != nil {
+		return nil, err
+	}
+
+	response := toVariantResponses([]model.ProductVariant{*createdVariant})[0]
+	return &response, nil
+}
+
+func (s *ProductService) UpdateVariant(ctx context.Context, productID int64, variantID int64, req model.VariantRequest) (*model.VariantResponse, error) {
+	if err := validateVariantRequest(req); err != nil {
+		return nil, err
+	}
+
+	variant := &model.ProductVariant{
+		Size:      req.Size,
+		ColorName: req.ColorName,
+		ColorHex:  req.ColorHex,
+		Stock:     req.Stock,
+	}
+
+	updatedVariant, err := s.productRepo.UpdateVariant(ctx, productID, variantID, variant)
+	if err != nil {
+		return nil, err
+	}
+
+	response := toVariantResponses([]model.ProductVariant{*updatedVariant})[0]
+	return &response, nil
+}
+
+func (s *ProductService) DeleteVariant(ctx context.Context, productID int64, variantID int64) error {
+	return s.productRepo.DeleteVariant(ctx, productID, variantID)
+}
+
 type ProductListParams struct {
 	Page       int
 	Limit      int
@@ -172,6 +239,22 @@ func validateProductRequest(req model.ProductRequest) error {
 	}
 	if req.DiscountPercent < 0 || req.DiscountPercent > 90 {
 		return fmt.Errorf("%w: discount_percent harus di antara 0-90", ErrValidation)
+	}
+	return nil
+}
+
+func validateVariantRequest(req model.VariantRequest) error {
+	if req.Size == "" {
+		return fmt.Errorf("%w: size wajib diisi", ErrValidation)
+	}
+	if req.ColorName == "" {
+		return fmt.Errorf("%w: color_name wajib diisi", ErrValidation)
+	}
+	if !colorHexPattern.MatchString(req.ColorHex) {
+		return fmt.Errorf("%w: color_hex harus berformat #RRGGBB", ErrValidation)
+	}
+	if req.Stock < 0 {
+		return fmt.Errorf("%w: stock tidak boleh negatif", ErrValidation)
 	}
 	return nil
 }

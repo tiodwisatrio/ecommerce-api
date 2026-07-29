@@ -42,6 +42,13 @@ type ProductRequest struct {
 	IsActive        bool   `json:"is_active"`
 }
 
+type VariantRequest struct {
+	Size      string `json:"size"`
+	ColorName string `json:"color_name"`
+	ColorHex  string `json:"color_hex"`
+	Stock     int    `json:"stock"`
+}
+
 type VariantResponse struct {
 	ID        int64  `json:"id"`
 	Size      string `json:"size"`

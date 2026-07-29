@@ -153,3 +153,119 @@ func (h *ProductHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	JSON(w, http.StatusOK, map[string]string{"message": "produk berhasil dihapus"}, nil)
 }
+
+func (h *ProductHandler) ListVariants(w http.ResponseWriter, r *http.Request) {
+	productID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id produk tidak valid")
+		return
+	}
+
+	variants, err := h.productService.ListVariants(r.Context(), productID)
+	if err != nil {
+		switch {
+		case errors.Is(err, repository.ErrProductNotFound):
+			Error(w, http.StatusNotFound, "PRODUCT_NOT_FOUND", "produk tidak ditemukan")
+		default:
+			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
+		}
+		return
+	}
+
+	JSON(w, http.StatusOK, variants, nil)
+}
+
+func (h *ProductHandler) CreateVariant(w http.ResponseWriter, r *http.Request) {
+	productID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id produk tidak valid")
+		return
+	}
+
+	var req model.VariantRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_BODY", "body request tidak valid")
+		return
+	}
+
+	variant, err := h.productService.CreateVariant(r.Context(), productID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrValidation):
+			Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		case errors.Is(err, repository.ErrProductNotFound):
+			Error(w, http.StatusNotFound, "PRODUCT_NOT_FOUND", "produk tidak ditemukan")
+		case errors.Is(err, repository.ErrVariantDuplicate):
+			Error(w, http.StatusConflict, "VARIANT_DUPLICATE", err.Error())
+		default:
+			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
+		}
+		return
+	}
+
+	JSON(w, http.StatusCreated, variant, nil)
+}
+
+func (h *ProductHandler) UpdateVariant(w http.ResponseWriter, r *http.Request) {
+	productID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id produk tidak valid")
+		return
+	}
+
+	variantID, err := strconv.ParseInt(r.PathValue("variantId"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id varian tidak valid")
+		return
+	}
+
+	var req model.VariantRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_BODY", "body request tidak valid")
+		return
+	}
+
+	variant, err := h.productService.UpdateVariant(r.Context(), productID, variantID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrValidation):
+			Error(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		case errors.Is(err, repository.ErrVariantNotFound):
+			Error(w, http.StatusNotFound, "VARIANT_NOT_FOUND", "varian tidak ditemukan")
+		case errors.Is(err, repository.ErrVariantDuplicate):
+			Error(w, http.StatusConflict, "VARIANT_DUPLICATE", err.Error())
+		default:
+			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
+		}
+		return
+	}
+
+	JSON(w, http.StatusOK, variant, nil)
+}
+
+func (h *ProductHandler) DeleteVariant(w http.ResponseWriter, r *http.Request) {
+	productID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id produk tidak valid")
+		return
+	}
+
+	variantID, err := strconv.ParseInt(r.PathValue("variantId"), 10, 64)
+	if err != nil {
+		Error(w, http.StatusBadRequest, "INVALID_ID", "id varian tidak valid")
+		return
+	}
+
+	err = h.productService.DeleteVariant(r.Context(), productID, variantID)
+	if err != nil {
+		switch {
+		case errors.Is(err, repository.ErrVariantNotFound):
+			Error(w, http.StatusNotFound, "VARIANT_NOT_FOUND", "varian tidak ditemukan")
+		default:
+			Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "terjadi kesalahan pada server")
+		}
+		return
+	}
+
+	JSON(w, http.StatusOK, map[string]string{"message": "varian berhasil dihapus"}, nil)
+}
